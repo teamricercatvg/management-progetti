@@ -580,8 +580,6 @@ textarea:focus-visible {
 .report-register .admin-table td:last-child { min-width: 0; }
 .report-edit { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 6px; }
 .report-edit:hover, .report-edit:focus-visible { background: #eaf2ee; }
-.report-history { margin: 12px 0; }
-.report-history summary { cursor: pointer; color: #205b4c; font-weight: 600; }
 
 .report-title { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
 .report-status { display: inline-block; border-radius: 99px; padding: 2px 9px; font-size: .78rem; font-weight: 600; line-height: 1.5; color: #374151; background: #e5e7eb; }
@@ -592,3 +590,4 @@ textarea:focus-visible {
 .report-file-list { list-style: none; padding: 0; }
 .report-file-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
 .report-file-remove { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; padding: 4px; background: #fff0ef; color: #a32023; }
+.report-register-heading { display: flex; align-items: center; gap: 6px; }
