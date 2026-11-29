@@ -1,4 +1,5 @@
 import { ProjectNavigation } from "@/components/project-navigation";
+import {getReportTotals} from "@/lib/report-data";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getProject } from "@/lib/project-data";
@@ -22,9 +23,10 @@ export default async function IndicatorsPage({
 }) {
   const { project, client } = await getProject((await params).id);
   const query = await searchParams;
-  const [items, indicators] = await Promise.all([
+  const [items, indicators, totals] = await Promise.all([
     getFramework(client, project.id),
     getIndicators(client, project.id),
+    getReportTotals(client, project.id),
   ]);
   const archived = project.status === "archived";
   const selected =
@@ -47,9 +49,7 @@ export default async function IndicatorsPage({
         </Link>
         <h1>Indicatori</h1>
         <p>
-          Definizioni, baseline, target e fonti collegate al quadro logico. Le
-          rilevazioni dei valori correnti saranno disponibili in una milestone
-          successiva.
+          Definizioni, baseline, target e fonti collegate al quadro logico. Il valore corrente deriva dalle rilevazioni validate nei rapporti operativi.
         </p>
       </div>
       <ProjectNavigation projectId={project.id} current="indicatori" />
@@ -146,6 +146,7 @@ export default async function IndicatorsPage({
                     {i.direction === "decrease" ? "Diminuzione" : "Aumento"}
                   </p>
                   <dl>
+                    <dt>Valore corrente</dt><dd>{totals.get(i.id)?.toLocaleString("it-IT",{maximumFractionDigits:6}) ?? "Nessun dato"}</dd>
                     <dt>Baseline</dt>
                     <dd>
                       {indicatorValue(i, "baseline")}{" "}

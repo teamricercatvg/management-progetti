@@ -1,0 +1,255 @@
+import {ReportAttachments} from "@/components/report-attachments";
+import {reviewReport} from "./actions";
+import { UiIcon } from "@/components/ui-icon";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ProjectNavigation } from "@/components/project-navigation";
+import { LegacyReportForm } from "@/components/legacy-report-form";
+import { ReportForm } from "@/components/report-form";
+import { getProject } from "@/lib/project-data";
+import { getFramework } from "@/lib/framework-data";
+import { getActivities } from "@/lib/activity-data";
+import { getIndicators } from "@/lib/indicator-data";
+import { getReports } from "@/lib/report-data";
+export const metadata = { title: "Rapporti operativi" };
+const date = (s: string) => s.split("-").reverse().join("/");
+export default async function Reports({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const { client, project, user } = await getProject((await params).id);
+  const {data:role,error:roleError}=await client.rpc("report_workflow_role",{p:project.id});
+  if(roleError||!role) notFound();
+  const operator=role==="operator";
+  const query = await searchParams;
+  const [reports, activities, indicators, framework] = await Promise.all([
+    getReports(client, project.id),
+    getActivities(client, project.id, true),
+    getIndicators(client, project.id),
+    getFramework(client, project.id),
+  ]);
+  const path = "/projects/" + project.id + "/rapporti";
+  const selected = reports.find((r) => r.id === (query.edit ?? query.correct));
+  const successors = new Map(reports.map((r) => [r.supersedes_report_id, r]));
+  if (
+    (selected?.operator_report && query.edit && selected.author_id!==user.id) ||
+    (query.edit && selected?.status !== "draft") ||
+    (query.correct &&
+      (selected?.status !== "validated" || successors.has(query.correct)))
+  )
+    notFound();
+  const activityOptions = activities
+    .filter((a) => !a.deleted_at || selected?.activities.includes(a.id))
+    .map((a) => {
+      const ancestry: string[] = [];
+      let item =
+        a.result_id ??
+        activities.find((parent) => parent.id === a.parent_activity_id)
+          ?.result_id;
+      while (item) {
+        ancestry.push(item);
+        item = framework.find((f) => f.id === item)?.parent_id;
+      }
+      return { id: a.id, code: a.code, title: a.title, ancestry };
+    });
+  const Form =
+    selected && (selected.activities.length > 1 || selected.values.length > 1)
+      ? LegacyReportForm
+      : ReportForm;
+  const writable = project.status !== "archived";
+  const editing = writable && (selected || query.new === "1");
+  const byId = new Map(reports.map((r) => [r.id, r]));
+  const currentReports = reports.filter(
+    (r) =>
+      successors.get(r.id)?.status !== "validated" &&
+      r.status!=="submitted" && !(r.status === "draft" && r.supersedes_report_id),
+  );
+  const chains = currentReports
+    .map((current) => {
+      const previous: typeof reports = [];
+      let id = current.supersedes_report_id;
+      while (id) {
+        const version = byId.get(id);
+        if (!version) break;
+        previous.push(version);
+        id = version.supersedes_report_id;
+      }
+      return { current, previous };
+    })
+    .filter((chain) => chain.previous.length);
+  function renderTable(
+    rows: typeof reports,
+    caption: string,
+    history: boolean,
+  ) {
+    return (
+      <div className="report-register">
+        <table className="admin-table">
+          <caption>{caption}</caption>
+          <thead>
+            <tr>
+              {[
+                "Rapporto",
+                "Periodo",
+                "Attività",
+                "Indicatore",
+                "Valore",
+                "Allegati",
+                ...(history ? [] : ["Azioni"]),
+              ].map((h) => (
+                <th key={h} scope="col">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const successor = successors.get(r.id);
+              const linked = new Set([
+                ...r.values.map((v) => v.indicator_id),
+                r.indicator_id,
+              ]);
+              return (
+                <tr key={r.id}>
+                  <th scope="row">
+                    <div className="report-title"><strong>{r.title}</strong>
+                      <span className="report-status" data-status={history ? "superseded" : r.status}>
+                        {history ? "Sostituito" : r.status === "draft" ? "Bozza" : r.status === "submitted" ? "In attesa di approvazione" : "Validato"}
+                      </span>
+                    </div>
+                    {r.narrative && <p className="prose-text">{r.narrative}</p>}
+                  </th>
+                  <td>
+                    {date(r.period_start)} – {date(r.period_end)}
+                  </td>
+                  <td>
+                    {activities
+                      .filter((a) => r.activities.includes(a.id))
+                      .map((a) => (
+                        <div key={a.id}>
+                          {a.code} — {a.title}
+                        </div>
+                      ))}
+                  </td>
+                  <td>
+                    {indicators
+                      .filter((i) => linked.has(i.id))
+                      .map((i) => (
+                        <div key={i.id}>
+                          {i.code} — {i.title}
+                        </div>
+                      ))}
+                  </td>
+                  <td>
+                    {r.values.length
+                      ? r.values.map((v) => (
+                          <div key={v.indicator_id + v.activity_id}>
+                            {v.value ?? v.numerator + " / " + v.denominator}{" "}
+                            {v.value !== null &&
+                              indicators.find((i) => i.id === v.indicator_id)
+                                ?.unit}
+                          </div>
+                        ))
+                      : "—"}
+                  </td>
+                  <td>
+                    <ReportAttachments project={project.id} report={r.id} title={r.title} version={r.row_version} files={r.files}
+                      mode={!writable||history||r.status==="submitted"||(r.operator_report&&r.status==="draft"&&r.author_id!==user.id)?"view":
+                        editing ? (selected?.id===r.id?"editor":"view") : r.status==="draft"?"draft":successor?"view":"correct"} />
+                  </td>
+                  {!history && (
+                    <td>
+                      {writable &&
+                        (r.status==="submitted" ? (role==="manager" && r.author_id!==user.id && <form action={reviewReport.bind(null,project.id,r.id,r.row_version)}><button name="decision" value="approve">Approva rapporto</button><button name="decision" value="return">Restituisci in bozza</button></form>) : r.status === "draft" ? ((!r.operator_report||r.author_id===user.id)&&
+                          <Link href={path + "?edit=" + r.id} className="report-edit" title="Modifica bozza" aria-label={"Modifica bozza · " + r.title}><UiIcon name="edit" /></Link>
+                        ) : successor?.status === "draft" ? ((!successor.operator_report||successor.author_id===user.id)&&
+                          <Link href={path + "?edit=" + successor.id} className="report-edit" title="Riprendi rettifica in bozza" aria-label={"Riprendi rettifica in bozza · " + r.title}><UiIcon name="edit" /></Link>
+                        ) : (
+                          !successor && (
+                            <Link href={path + "?correct=" + r.id} className="report-edit" title="Rettifica rapporto" aria-label={"Rettifica rapporto · " + r.title}><UiIcon name="edit" /></Link>
+                          )
+                        ))}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="page-heading">
+        <Link href={"/projects/" + project.id}>
+          ← {project.code} — {project.title}
+        </Link>
+        <h1>Rapporti operativi</h1>
+        <p>
+          Documenta le attività svolte nel periodo. Le rilevazioni registrate
+          aggiornano gli indicatori del progetto.
+        </p>
+      </div>
+      {!operator && <ProjectNavigation projectId={project.id} current="rapporti" />}
+      {query.saved && (
+        <p role="status" className="notice">
+          {query.saved==="review_error"?"Revisione non riuscita. Verifica lo stato del rapporto e degli indicatori.":query.saved==="approved"?"Rapporto approvato.":query.saved==="returned"?"Rapporto restituito in bozza.":query.saved==="submitted"?"Rapporto inviato al Manager.":query.saved === "draft"
+            ? "Bozza salvata."
+            : "Rapporto registrato e validato."}
+        </p>
+      )}
+      {writable && (
+        <div className="actions">
+          {editing ? (
+            <Link href={path}>Torna all’elenco</Link>
+          ) : activities.some((a) => !a.deleted_at) ? (
+            <Link className="button-link" href={path + "?new=1"}>
+              Nuovo rapporto
+            </Link>
+          ) : (
+            <p>Aggiungi prima un’attività nel quadro logico.</p>
+          )}
+        </div>
+      )}
+      {editing && (
+        <Form
+          key={(selected?.id ?? "new")+(query.omit??"")}
+          project={project.id}
+          activities={activityOptions}
+          indicators={indicators.filter((i) => i.status === "active")}
+          operator={operator||selected?.operator_report}
+          source={selected && query.correct && query.omit ? {...selected,files:selected.files.filter(f=>f.file_id!==query.omit)} : selected}
+          correct={Boolean(query.correct)}
+        />
+      )}
+      <section>
+        {reports.some(r=>r.status==="submitted")&&<section><h2>In attesa di approvazione</h2>{renderTable(reports.filter(r=>r.status==="submitted"),"Rapporti inviati al Manager",false)}</section>}
+        <h2>Rapporti del progetto</h2>
+        {!reports.length && <p>Nessun rapporto inserito.</p>}
+        <details className="report-history">
+          <summary>Cronologia</summary>
+          {chains.length ? (
+            chains.map(({ current, previous }) => (
+              <section key={current.id}>
+                <h3>{current.title}</h3>
+                {renderTable(
+                  previous,
+                  "Versioni precedenti · dalla più recente",
+                  true,
+                )}
+              </section>
+            ))
+          ) : (
+            <p>Nessuna versione sostituita.</p>
+          )}
+        </details>
+        {renderTable(currentReports, "Registro dei rapporti operativi", false)}
+      </section>
+    </>
+  );
+}

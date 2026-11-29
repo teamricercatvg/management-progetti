@@ -26,6 +26,13 @@ export async function changeUser(_: AdminState, form: FormData): Promise<AdminSt
     if (!["true", "false"].includes(String(form.get("enabled")))) return failed;
     const result = await client.rpc(command === "active" ? "set_profile_active" : "set_admin_role", command === "active" ? { target_user: id, active: enabled } : { target_user: id, enabled });
     error = result.error;
+  } else if(command==="operator"){
+    const projectId=String(form.get("project_id")??"");
+    if(!validId(projectId)) return failed;
+    const {data:project}=await client.from("projects").select("status").eq("id",projectId).maybeSingle();
+    if(!project||project.status==="archived"||(enabled&&!target.is_active))return failed;
+    const result=enabled?await client.from("report_operators").upsert({project_id:projectId,user_id:id},{ignoreDuplicates:true}):await client.from("report_operators").delete().eq("project_id",projectId).eq("user_id",id);
+    error=result.error;
   } else if (command === "membership") {
     const projectId = String(form.get("project_id") ?? "");
     if (!validId(projectId) || !["true", "false"].includes(String(form.get("enabled")))) return failed;
@@ -61,8 +68,8 @@ export async function inviteUser(_: AdminState, form: FormData): Promise<AdminSt
   const role = String(form.get("role") ?? "");
   const projectIds = [...new Set(form.getAll("project_ids").map(String))];
   if (!id) {
-    if (!["admin", "manager"].includes(role)) return { message: "Seleziona un ruolo valido." };
-    if (role === "manager") {
+    if (!["admin", "manager","operator"].includes(role)) return { message: "Seleziona un ruolo valido." };
+    if (role !== "admin") {
       if (!projectIds.length || projectIds.length > 100 || projectIds.some(value => !validId(value))) return { message: "Seleziona da 1 a 100 progetti validi per il Manager." };
       const { data, error } = await client.from("projects").select("id,status").in("id", projectIds);
       if (error || data?.length !== projectIds.length || data.some(project => project.status === "archived")) return { message: "Uno dei progetti non è disponibile. Ricarica e controlla le assegnazioni." };
@@ -104,8 +111,8 @@ export async function inviteUser(_: AdminState, form: FormData): Promise<AdminSt
     if (!id) {
       const accessResult = role === "admin"
         ? await client.rpc("set_admin_role", { target_user: invitedId, enabled: true })
-        : await client.from("project_memberships").insert(projectIds.map(project_id => ({ project_id, user_id: invitedId, role: "manager", status: "active" }))).select("id");
-      if (accessResult.error || (role === "manager" && accessResult.data?.length !== projectIds.length)) {
+        : role==="operator"?await client.from("report_operators").insert(projectIds.map(project_id=>({project_id,user_id:invitedId}))).select("project_id") : await client.from("project_memberships").insert(projectIds.map(project_id => ({ project_id, user_id: invitedId, role: "manager", status: "active" }))).select("id");
+      if (accessResult.error || (role !== "admin" && accessResult.data?.length !== projectIds.length)) {
         revalidatePath("/admin", "layout");
         return { message: "Invito inviato, ma gli accessi richiesti non sono stati completati. Apri il profilo per verificarli e completarli; non inviare un nuovo invito.", userId: invitedId };
       }

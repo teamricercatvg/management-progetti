@@ -46,7 +46,7 @@ export default async function Projects({
         <p>
           {profile.is_admin
             ? "Tutti i progetti della piattaforma."
-            : "I progetti a cui sei assegnato come Manager."}
+            : "I progetti a cui sei assegnato."}
         </p>
         {profile.is_admin ? (
           <Link className="button-link" href="/projects/new">

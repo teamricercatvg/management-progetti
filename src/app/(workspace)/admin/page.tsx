@@ -32,12 +32,13 @@ export default async function Admin() {
   let inviteProjects: { id: string; code: string; title: string }[] = [];
   let unavailable = false;
   try {
-    const [profiles, roles, memberships, projects, emails] = await Promise.all([
+    const [profiles, roles, memberships, projects, emails, operators] = await Promise.all([
       readAll(offset => client.from("profiles").select("id,display_name,is_active").order("id").range(offset, offset + 499)),
       readAll(offset => client.from("global_user_roles").select("user_id").order("user_id").range(offset, offset + 499)),
       readAll(offset => client.from("project_memberships").select("id,user_id,project_id").eq("status", "active").order("id").range(offset, offset + 499)),
       readAll(offset => client.from("projects").select("id,code,title,status").order("id").range(offset, offset + 499)),
       readEmails(),
+      readAll(offset => client.from("report_operators").select("user_id,project_id").order("user_id").order("project_id").range(offset,offset+499)),
     ]);
     const admins = new Set(roles.map(role => role.user_id));
     const projectById = new Map(projects.map(project => [project.id, project]));
@@ -45,7 +46,9 @@ export default async function Admin() {
     const allProjectsSearchText = projects.map(project => `${project.code} — ${project.title}`).join(" ");
     rows = profiles.map(profile => {
       if (!emails.has(profile.id)) throw new Error("Profilo Auth non disponibile");
-      const assigned = memberships.filter(membership => membership.user_id === profile.id).map(membership => {
+      const managed=memberships.filter(m=>m.user_id===profile.id);
+      const operated=operators.filter(o=>o.user_id===profile.id && !managed.some(m=>m.project_id===o.project_id));
+      const assigned = [...managed,...operated].map(membership => {
         const project = projectById.get(membership.project_id);
         if (!project) throw new Error("Progetto non disponibile");
         return { id: project.id, label: `${project.code} — ${project.title}${project.status === "archived" ? " (archiviato)" : ""}` };
@@ -54,7 +57,7 @@ export default async function Admin() {
       return {
         id: profile.id, name: profile.display_name, email: emails.get(profile.id)?.email || "",
         status: profile.is_active ? emails.get(profile.id)!.setup : "Disabilitato",
-        role: isAdmin ? "Admin" : assigned.length ? "Manager" : "Nessun ruolo assegnato",
+        role: isAdmin ? "Admin" : [managed.length?"Manager":"",operated.length?"Operatore rapporti":""].filter(Boolean).join(" · ") || "Nessun ruolo assegnato",
         isAdmin, projects: assigned,
         projectsSearchText: isAdmin ? allProjectsSearchText : "",
         projectsText: [isAdmin ? "Accesso a tutti i progetti" : "", ...assigned.map(project => project.label), !isAdmin && !assigned.length ? "Nessun progetto" : ""].join(" ").trim(),

@@ -27,8 +27,8 @@ export function InviteForm({ id, projects = [] }: { id?: string; projects?: Invi
     {id ? <input type="hidden" name="id" value={id} /> : <>
       <label>Nome <input name="display_name" value={name} onChange={event => setName(event.target.value)} required maxLength={120} autoComplete="name" /></label>
       <label>Email <input name="email" value={email} onChange={event => setEmail(event.target.value)} type="email" required maxLength={254} autoComplete="email" /></label>
-      <label>Ruolo <select name="role" value={role} onChange={event => setRole(event.target.value)}><option value="manager">Manager</option><option value="admin">Admin</option></select></label>
-      {role === "admin" ? <p>L’Admin può gestire tutti gli utenti e accedere a tutti i progetti.</p> : <fieldset className="invite-projects"><legend>Progetti da assegnare</legend><p>Seleziona almeno un progetto per il Manager.</p>
+      <label>Ruolo <select name="role" value={role} onChange={event => setRole(event.target.value)}><option value="manager">Manager</option><option value="operator">Operatore rapporti</option><option value="admin">Admin</option></select></label>
+      {role === "admin" ? <p>L’Admin può gestire tutti gli utenti e accedere a tutti i progetti.</p> : <fieldset className="invite-projects"><legend>Progetti da assegnare</legend><p>Seleziona almeno un progetto per l’utente.</p>
         {projects.length ? projects.map(project => <label key={project.id}><input type="checkbox" name="project_ids" value={project.id} checked={selected.includes(project.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous, project.id] : previous.filter(value => value !== project.id))} />{project.code} — {project.title}</label>) : <p>Nessun progetto disponibile per l’assegnazione.</p>}
       </fieldset>}
     </>}
@@ -47,7 +47,7 @@ export function ProfileNameForm({ profile }: { profile: AdminProfile }) {
   </form>;
 }
 export function AccessForm({ id, command, enabled, label, projectId, disabled = false }: {
-  id: string; command: "active" | "admin" | "membership"; enabled: boolean; label: string; projectId?: string; disabled?: boolean;
+  id: string; command: "active" | "admin" | "membership" | "operator"; enabled: boolean; label: string; projectId?: string; disabled?: boolean;
 }) {
   const [state, action] = useActionState(changeUser, { message: "" });
   return <form className="admin-access" action={action} onSubmit={(event) => { if (!window.confirm(`${label}? La modifica avrà effetto sulle successive operazioni dell’utente.`)) event.preventDefault(); }}>

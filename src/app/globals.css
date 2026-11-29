@@ -572,3 +572,23 @@ textarea:focus-visible {
 .admin-table .admin-email { overflow-wrap: anywhere; min-width: 180px; }
 .admin-pagination { display: flex; align-items: center; gap: 16px; margin-top: 24px; }
 @media (max-width: 600px) { .admin-search { grid-template-columns: 1fr; } .admin-pagination { flex-wrap: wrap; } }
+
+.report-register { max-width: 100%; overflow-x: auto; }
+.report-register table { width: 100%; min-width: 860px; border-collapse: collapse; }
+.report-register caption { text-align: left; padding-bottom: 12px; }
+.report-register td,.report-register th { overflow-wrap: anywhere; }
+.report-register .admin-table td:last-child { min-width: 0; }
+.report-edit { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 6px; }
+.report-edit:hover, .report-edit:focus-visible { background: #eaf2ee; }
+.report-history { margin: 12px 0; }
+.report-history summary { cursor: pointer; color: #205b4c; font-weight: 600; }
+
+.report-title { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
+.report-status { display: inline-block; border-radius: 99px; padding: 2px 9px; font-size: .78rem; font-weight: 600; line-height: 1.5; color: #374151; background: #e5e7eb; }
+.report-status[data-status="draft"] { color: #881b25; background: #ffe1e3; }
+.report-status[data-status="submitted"] { color: #644900; background: #ffeb99; }
+.report-status[data-status="validated"] { color: #14532d; background: #d1f5dc; }
+.report-file-count { min-width: 32px; padding: 4px 8px; text-decoration: underline; background: #eff6f2; color: #205b4c; }
+.report-file-list { list-style: none; padding: 0; }
+.report-file-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.report-file-remove { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; padding: 4px; background: #fff0ef; color: #a32023; }

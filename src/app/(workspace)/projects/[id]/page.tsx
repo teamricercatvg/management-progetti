@@ -1,4 +1,5 @@
 import { ProjectNavigation } from "@/components/project-navigation";
+import {redirect} from "next/navigation";
 import Link from "next/link";
 import { getProject } from "@/lib/project-data";
 import { statuses, organizationRoles } from "@/lib/projects.mjs";
@@ -16,6 +17,8 @@ export default async function ProjectDetail({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { project, client } = await getProject((await params).id);
+  const {data:role}=await client.rpc("report_workflow_role",{p:project.id});
+  if(role==="operator") redirect("/projects/"+project.id+"/rapporti");
   const search = await searchParams;
   const term =
     typeof search.organization === "string"

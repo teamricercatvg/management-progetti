@@ -334,6 +334,8 @@ createServer(async (req, res) => {
     const offset=Number(url.searchParams.get('offset')??0),limit=Number(url.searchParams.get('limit')??rows.length);
     return res.end(JSON.stringify(rows.slice(offset,offset+limit)));
   }
+  if (url.pathname === '/rest/v1/report_operators') return res.end('[]');
+  if (url.pathname === '/rest/v1/report_indicator_totals') return res.end('[]');
   if (url.pathname === '/rest/v1/indicators') {
     const visible=a=>role==='admin'||(role==='manager'&&a.project_id===seedId);
     let rows=[...indicators.values()].filter(visible);

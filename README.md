@@ -67,6 +67,8 @@ impegni, spese, trasferimenti, conti, cambi mensili e dashboard finanziaria.
 Migration applicata e frontend pubblicato in produzione il 14 novembre 2026; vedere la
 [consegna Milestone 12](docs/milestone-12.md).
 
+La **Milestone 14 è implementata in locale**: rapporti narrativi, quantitativi e misti, bozze, validazione, rettifiche e aggiornamento degli indicatori. [Consegna e istruzioni](docs/milestone-14.md).
+
 ## Documentazione
 
 - [Consegna Milestone 12 — Piano finanziario](docs/milestone-12.md)
