@@ -1,15 +1,18 @@
 "use client";
+import { ReportLinkFields, type ReportLinks } from "./report-links";
 import { useActionState, useRef, useState } from "react";
 import { saveReport } from "@/app/(workspace)/projects/[id]/rapporti/actions";
 import type { Report } from "@/lib/report-data";
 type Option = { id: string; code: string; title: string };
 export function LegacyReportForm({
+  links,
   project,
   activities,
   indicators,
   source,
   correct = false,
 }: {
+  links: ReportLinks;
   project: string;
   activities: (Option & { ancestry: string[] })[];
   indicators: (Option & {
@@ -42,7 +45,8 @@ export function LegacyReportForm({
       onReset={(event) => event.preventDefault()}
       className="admin-card"
     >
-      <input type="hidden" name="legacy" value="1"/>
+      <ReportLinkFields links={links} source={source} />
+      <input type="hidden" name="legacy" value="1" />
       <h2>
         {correct
           ? "Rettifica rapporto"
@@ -154,7 +158,7 @@ export function LegacyReportForm({
                     Attività
                     <select
                       name="activity"
-                      value={v.activity_id}
+                      value={v.activity_id ?? ""}
                       onChange={(e) =>
                         setValues(
                           values.map((x) =>
@@ -268,18 +272,10 @@ export function LegacyReportForm({
       )}
       {error && <p role="alert">{error}</p>}
       <div className="actions">
-        <button
-          disabled={pending || !selected.length}
-          name="intent"
-          value="draft"
-        >
+        <button disabled={pending} name="intent" value="draft">
           Salva bozza
         </button>
-        <button
-          disabled={pending || !selected.length}
-          name="intent"
-          value="register"
-        >
+        <button disabled={pending} name="intent" value="register">
           Registra e valida
         </button>
       </div>

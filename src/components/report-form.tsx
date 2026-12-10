@@ -1,22 +1,27 @@
 "use client";
+import { ReportLinkFields, type ReportLinks } from "./report-links";
 import { useActionState, useState, useEffect, useRef } from "react";
 import { saveReport } from "@/app/(workspace)/projects/[id]/rapporti/actions";
 import type { Report, Attachment } from "@/lib/report-data";
 type Option = { id: string; code: string; title: string };
 export function ReportForm({
+  links,
   project,
   activities,
   indicators,
   source,
   correct = false,
+  review = false,
   operator = false,
 }: {
+  links: ReportLinks;
   project: string;
   activities: Option[];
   indicators: (Option & { type: string; unit: string })[];
   source?: Report;
   correct?: boolean;
-  operator?:boolean;
+  review?: boolean;
+  operator?: boolean;
 }) {
   const [message, action, saving] = useActionState(
     saveReport.bind(null, project),
@@ -28,14 +33,17 @@ export function ReportForm({
   );
   const chosen = indicators.find((i) => i.id === indicator);
   const [files, setFiles] = useState<Attachment[]>(source?.files ?? []);
-  useEffect(()=>{
-    function remove(event: Event){
-      const {report,file}=(event as CustomEvent<{report:string;file:string}>).detail;
-      if(source?.id===report)setFiles(current=>current.filter(f=>f.file_id!==file));
+  useEffect(() => {
+    function remove(event: Event) {
+      const { report, file } = (
+        event as CustomEvent<{ report: string; file: string }>
+      ).detail;
+      if (source?.id === report)
+        setFiles((current) => current.filter((f) => f.file_id !== file));
     }
-    window.addEventListener("report-remove-attachment",remove);
-    return ()=>window.removeEventListener("report-remove-attachment",remove);
-  },[source?.id]);
+    window.addEventListener("report-remove-attachment", remove);
+    return () => window.removeEventListener("report-remove-attachment", remove);
+  }, [source?.id]);
   const [progress, setProgress] = useState("");
   const [uploadError, setUploadError] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -43,9 +51,12 @@ export function ReportForm({
   const observed = source?.values.find((v) => v.indicator_id === indicator);
   async function* expandSelection(list: File[]) {
     for (const file of list) {
-      if (/\.zip$/i.test(file.name) || ["application/zip","application/x-zip-compressed"].includes(file.type)) {
+      if (
+        /\.zip$/i.test(file.name) ||
+        ["application/zip", "application/x-zip-compressed"].includes(file.type)
+      ) {
         setProgress("Estrazione di " + file.name);
-        const {extractReportZip} = await import("@/lib/report-zip");
+        const { extractReportZip } = await import("@/lib/report-zip");
         yield* extractReportZip(file);
       } else yield file;
     }
@@ -94,7 +105,7 @@ export function ReportForm({
         }
         uploaded.push({ file_id: id, filename: file.name, size: file.size });
       }
-      setFiles(previous => [...previous,...uploaded]);
+      setFiles((previous) => [...previous, ...uploaded]);
     } catch (e) {
       setUploadError(e instanceof Error ? e.message : "Caricamento interrotto");
     } finally {
@@ -109,11 +120,13 @@ export function ReportForm({
       onReset={(e) => e.preventDefault()}
     >
       <h2>
-        {correct
-          ? "Rettifica rapporto"
-          : source
-            ? "Modifica bozza"
-            : "Nuovo rapporto"}
+        {review
+          ? "Verifica i collegamenti e approva"
+          : correct
+            ? "Rettifica rapporto"
+            : source
+              ? "Modifica bozza"
+              : "Nuovo rapporto"}
       </h2>
       <input
         type="hidden"
@@ -130,11 +143,13 @@ export function ReportForm({
         Titolo del rapporto
         <input
           name="title"
+          readOnly={review}
           required
           maxLength={240}
           defaultValue={source?.title}
         />
       </label>
+      <ReportLinkFields links={links} source={source} />
       <div className="project-fields">
         <label>
           Attività del progetto
@@ -142,10 +157,9 @@ export function ReportForm({
             aria-label="Attività del progetto"
             value={activity}
             disabled={locked}
-            required
             onChange={(e) => setActivity(e.target.value)}
           >
-            <option value="">Seleziona attività</option>
+            <option value="">Nessuna attività</option>
             {activities.map((a) => (
               <option value={a.id} key={a.id}>
                 {a.code} — {a.title}
@@ -161,10 +175,9 @@ export function ReportForm({
             aria-label="Indicatore del progetto"
             name="linked_indicator"
             value={indicator}
-            required
             onChange={(e) => setIndicator(e.target.value)}
           >
-            <option value="">Seleziona indicatore</option>
+            <option value="">Nessun indicatore</option>
             {indicators.map((i) => (
               <option value={i.id} key={i.id}>
                 {i.code} — {i.title}
@@ -179,7 +192,7 @@ export function ReportForm({
             name="start"
             type="date"
             required
-            readOnly={locked}
+            readOnly={locked || review}
             defaultValue={source?.period_start}
           />
         </label>
@@ -189,7 +202,7 @@ export function ReportForm({
             name="end"
             type="date"
             required
-            readOnly={locked}
+            readOnly={locked || review}
             defaultValue={source?.period_end}
           />
         </label>
@@ -198,6 +211,7 @@ export function ReportForm({
         Breve descrizione
         <textarea
           name="narrative"
+          readOnly={review}
           rows={3}
           maxLength={30000}
           defaultValue={source?.narrative}
@@ -241,57 +255,66 @@ export function ReportForm({
           )}
         </fieldset>
       )}
-      <fieldset>
-        <legend>Allegati</legend>
-        <label>
-          Foto e documenti (25 MiB per file). Puoi selezionare anche uno ZIP: ogni file estratto apparirà come allegato separato.
-          <input
-            ref={input}
-            type="file"
-            multiple
-            disabled={!!progress || saving}
-            onChange={(e) => void upload(Array.from(e.target.files ?? []))}
-          />
-        </label>
-        {progress && <p role="status">{progress}</p>}
-        {uploadError && (
-          <div role="alert">
-            {uploadError}{" "}
-            <button type="button" onClick={() => setUploadError("")}>
-              Continua con i file già caricati
-            </button>
-          </div>
-        )}
-        {files.map((f) => (
-          <div className="actions" key={f.file_id}>
-            <input type="hidden" name="file_id" value={f.file_id} />
-            <span>{f.filename}</span>
-            <button
-              type="button"
-              onClick={() =>
-                setFiles(files.filter((x) => x.file_id !== f.file_id))
-              }
-            >
-              Rimuovi
-            </button>
-          </div>
-        ))}
-      </fieldset>
+      {!review && (
+        <fieldset>
+          <legend>Allegati</legend>
+          <label>
+            Foto e documenti (25 MiB per file). Puoi selezionare anche uno ZIP:
+            ogni file estratto apparirà come allegato separato.
+            <input
+              ref={input}
+              type="file"
+              multiple
+              disabled={!!progress || saving}
+              onChange={(e) => void upload(Array.from(e.target.files ?? []))}
+            />
+          </label>
+          {progress && <p role="status">{progress}</p>}
+          {uploadError && (
+            <div role="alert">
+              {uploadError}{" "}
+              <button type="button" onClick={() => setUploadError("")}>
+                Continua con i file già caricati
+              </button>
+            </div>
+          )}
+          {files.map((f) => (
+            <div className="actions" key={f.file_id}>
+              <input type="hidden" name="file_id" value={f.file_id} />
+              <span>{f.filename}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setFiles(files.filter((x) => x.file_id !== f.file_id))
+                }
+              >
+                Rimuovi
+              </button>
+            </div>
+          ))}
+        </fieldset>
+      )}
       {message && <p role="alert">{message}</p>}
       <div className="actions">
+        {!review && (
+          <button
+            name="intent"
+            value="draft"
+            disabled={saving || !!progress || !!uploadError}
+          >
+            Salva bozza
+          </button>
+        )}
         <button
           name="intent"
-          value="draft"
+          value={review ? "approve" : operator ? "submit" : "register"}
           disabled={saving || !!progress || !!uploadError}
         >
-          Salva bozza
-        </button>
-        <button
-          name="intent"
-          value={operator?"submit":"register"}
-          disabled={saving || !!progress || !!uploadError}
-        >
-          {operator?"Invia al Manager":"Registra e valida"}
+          {review
+            ? "Approva rapporto"
+            : operator
+              ? "Invia al Manager"
+              : "Registra e valida"}
         </button>
       </div>
     </form>

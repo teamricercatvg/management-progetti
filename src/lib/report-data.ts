@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Measurement = {
-  activity_id: string;
+  activity_id: string | null;
   indicator_id: string;
   value: number | null;
   numerator: number | null;
@@ -10,7 +10,10 @@ export type Measurement = {
 };
 export type Attachment = { file_id: string; filename: string; size: number };
 export type Report = {
-  author_id:string;operator_report:boolean;
+  result_id: string | null;
+  budget_line_id: string | null;
+  author_id: string;
+  operator_report: boolean;
   id: string;
   title: string;
   type: string;
@@ -53,7 +56,7 @@ export async function getReports(
       client,
       "reports",
       project,
-      "id,author_id,operator_report,indicator_id,title,type,narrative,period_start,period_end,status,row_version,supersedes_report_id,validated_at",
+      "id,result_id,budget_line_id,author_id,operator_report,indicator_id,title,type,narrative,period_start,period_end,status,row_version,supersedes_report_id,validated_at",
       ["id"],
     ),
     rows<{ report_id: string; activity_id: string }>(
@@ -98,4 +101,24 @@ export async function getReportTotals(client: SupabaseClient, project: string) {
     ["indicator_id"],
   );
   return new Map(totals.map((row) => [row.indicator_id, row.current_value]));
+}
+
+export async function getReportBudget(client: SupabaseClient, project: string) {
+  const options: {
+    id: string;
+    code: string;
+    title: string;
+    current_line: boolean;
+  }[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await client
+      .rpc("report_budget_options", { p_project: project })
+      .order("code")
+      .order("id")
+      .range(offset, offset + 499);
+    if (error)
+      throw new Error("Impossibile leggere le linee del piano finanziario.");
+    options.push(...data);
+    if (data.length < 500) return options;
+  }
 }
